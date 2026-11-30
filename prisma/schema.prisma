@@ -1,0 +1,112 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                String    @id @default(cuid())
+  name              String?
+  email             String    @unique
+  password          String?
+  role              Role      @default(ACHATS)
+  isVerified        Boolean   @default(false)
+  activationToken   String?   @unique
+
+  resetToken        String?   @unique
+  resetTokenExpiry  DateTime?
+
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+}
+
+enum Role {
+  ADMIN
+  ACHATS
+}
+
+model Supplier {
+  id                String      @id @default(cuid())
+  name              String
+  type              String?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  receptions        Reception[]
+  returns           Return[]
+  alerts            Alert[]
+
+  // IA & Score (recalculés par l'API FastAPI à chaque import)
+  iaTauxRetour      Float?      // % : probabilité moyenne qu'une LIGNE de réception soit retournée
+  qteManquante      Float?      // quantité (unités)
+  iaTauxManquant    Float?      // % de la quantité commandée
+  iaTauxReception   Float?      // % pondéré par les quantités
+  iaDelaiMoyen      Float?      // jours (null si dates de réception inconnues)
+  scoreGlobal       Float?      // 0 à 100 (null si le modèle est indisponible)
+  sourcePrediction  String?     @default("Aucune") // "Modele_Pkl" | "Indisponible"
+  modelVersion      String?     @default("v1.0")
+  predictedAt       DateTime?   @default(now())
+}
+
+model Return {
+  id                String    @id @default(cuid())
+  codeArticle       String
+  ordre             String
+  site              String
+  quantiteRetournee Float
+  coutRevient       Float
+  dateRetour        DateTime
+
+  supplierId        String?
+  supplier          Supplier? @relation(fields: [supplierId], references: [id])
+  createdAt         DateTime  @default(now())
+
+  // Une ligne par (article, ordre, site) : les quantités sont sommées à l'import
+  @@unique([codeArticle, ordre, site])
+  @@index([supplierId])
+}
+
+model Reception {
+  id             String    @id @default(cuid())
+  createdAt      DateTime  @default(now())
+  dateCreation   DateTime
+  receptionNum   String
+  ordre          String
+  ligneOA        Int
+  dateReception  DateTime?
+  qteRecue       Float
+  qteCommandee   Float
+  codeArticle    String
+  supplierId     String?
+  supplier       Supplier? @relation(fields: [supplierId], references: [id])
+
+  // 👇 AJOUTEZ CES COLONNES MANQUANTES 👇
+  um             String?   // Unité de mesure (ex: "UN", "KG")
+  cout           Float?
+  fraisApproche  Float?
+  devise         String?   // Ex: "TND"
+  tauxChange     Float?
+  tauxTaxe        Float?
+  qteOuverte     Float?
+  qteRestante    Float?
+  site           String?
+  riskIA         Float?    // Pour la page détail
+  // 👆 ---------------------------------- 👆
+
+  @@unique([receptionNum, ordre, ligneOA, codeArticle])
+}
+
+model Alert {
+  id         String    @id @default(cuid())
+  type       String    // "RISQUE" | "QUANTITE"
+  severity   String    @default("MOYENNE") // "MOYENNE" | "HAUTE" | "CRITIQUE"   <-- NOUVEAU
+  message    String
+  isRead     Boolean   @default(false)
+  supplierId String?
+  supplier   Supplier? @relation(fields: [supplierId], references: [id])
+  createdAt  DateTime  @default(now())
+
+  @@index([supplierId, isRead])
+}
