@@ -20,10 +20,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="fr" // <-- Modifié en français
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
+ <html lang="fr" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">
         <Providers> {/* <-- AJOUTÉ ICI */}
           {children}
