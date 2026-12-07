@@ -2,7 +2,6 @@ import { Suspense } from "react";
 import { prisma } from "@/lib/prisma";
 import ReportsClient from "./ReportsClient";
 
-// 1. On extrait la requête de données dans un composant asynchrone
 async function ReportsData() {
   const [suppliers, articles] = await Promise.all([
     prisma.supplier.findMany({ 
@@ -19,16 +18,31 @@ async function ReportsData() {
   return <ReportsClient suppliers={suppliers} articles={articles} />;
 }
 
-// 2. La page principale utilise <Suspense> pour gérer l'attente
+function ReportsSkeleton() {
+  return (
+    <div className="mx-auto max-w-5xl animate-pulse space-y-8">
+      {/* En-tête */}
+      <div className="flex items-center gap-4">
+        <div className="h-14 w-14 rounded-xl bg-slate-200" />
+        <div className="space-y-2">
+          <div className="h-8 w-64 rounded-lg bg-slate-200" />
+          <div className="h-4 w-80 max-w-full rounded bg-slate-200/70" />
+        </div>
+      </div>
+      {/* Onglets */}
+      <div className="h-12 w-full max-w-md rounded-xl bg-slate-200" />
+      {/* Cartes */}
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+        <div className="h-80 rounded-2xl bg-slate-200/70 md:col-span-2" />
+        <div className="h-80 rounded-2xl bg-slate-300/70" />
+      </div>
+    </div>
+  );
+}
+
 export default function ReportsPage() {
   return (
-    <Suspense 
-      fallback={
-        <div className="flex h-[50vh] items-center justify-center text-slate-500">
-          <span className="animate-spin mr-2">⏳</span> Chargement des données de la base...
-        </div>
-      }
-    >
+    <Suspense fallback={<ReportsSkeleton />}>
       <ReportsData />
     </Suspense>
   );

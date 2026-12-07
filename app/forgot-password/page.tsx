@@ -1,13 +1,13 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { KeyRound, Mail, ArrowLeft } from "lucide-react";
+import AuthShell, { AuthField, AuthAlert, AuthSubmit } from "@/components/AuthShell";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
+  const [messageOk, setMessageOk] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -20,29 +20,39 @@ export default function ForgotPasswordPage() {
     });
     const data = await res.json();
     setMessage(data.message || "Erreur");
+    setMessageOk(res.ok); // vert si la requête a réussi, rouge sinon
     setIsLoading(false);
   };
 
   return (
-    <div className="flex h-screen w-full items-center justify-center bg-slate-100">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle className="text-2xl font-bold text-center text-blue-600">Mot de passe oublié</CardTitle>
-          <CardDescription className="text-center">Entrez votre email pour recevoir un lien.</CardDescription>
-        </CardHeader>
-        <form onSubmit={handleSubmit}>
-          <CardContent className="space-y-4">
-            {message && <div className="p-3 text-sm text-green-600 bg-green-50 rounded-md text-center">{message}</div>}
-            <Input type="email" placeholder="votre@email.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          </CardContent>
-          <CardFooter className="flex flex-col space-y-4">
-            <Button type="submit" className="w-full" disabled={isLoading}>
-              {isLoading ? "Envoi..." : "Envoyer le lien"}
-            </Button>
-            <Link href="/login" className="text-sm text-center text-blue-600 hover:underline">Retour à la connexion</Link>
-          </CardFooter>
-        </form>
-      </Card>
-    </div>
+    <AuthShell
+      icon={KeyRound}
+      title="Mot de passe oublié"
+      subtitle="Entrez votre adresse e-mail pour recevoir un lien de réinitialisation."
+      footer={
+        <Link href="/login" className="inline-flex items-center gap-1.5 font-bold text-blue-600 transition-colors hover:text-blue-800 hover:underline">
+          <ArrowLeft size={15} /> Retour à la connexion
+        </Link>
+      }
+    >
+      <form onSubmit={handleSubmit} className="space-y-5">
+        {message && <AuthAlert type={messageOk ? "success" : "error"}>{message}</AuthAlert>}
+
+        <AuthField
+          id="email"
+          label="Adresse e-mail"
+          type="email"
+          icon={Mail}
+          placeholder="votre@email.com"
+          autoComplete="email"
+          value={email}
+          onChange={setEmail}
+        />
+
+        <AuthSubmit loading={isLoading} loadingText="Envoi...">
+          Envoyer le lien
+        </AuthSubmit>
+      </form>
+    </AuthShell>
   );
 }

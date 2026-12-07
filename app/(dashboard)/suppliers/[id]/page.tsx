@@ -1,7 +1,9 @@
 import { prisma } from "@/lib/prisma";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import Link from "next/link";
-import { ArrowLeft, Filter } from "lucide-react";
+import {
+  ArrowLeft, Filter, Award, Package, PackageX, ShieldAlert, ShieldCheck,
+  AlertTriangle, History, Undo2, LayoutList,
+} from "lucide-react";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 
@@ -12,19 +14,81 @@ const RISK_CRITICAL = 8;
 const fmt = (v: number | null | undefined, digits = 2) =>
   v == null || Number.isNaN(v) ? "—" : v.toFixed(digits);
 
+const initials = (name: string) =>
+  name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
+
 function riskClass(p: number | null) {
-  if (p == null) return "bg-slate-100 text-slate-500";
-  if (p >= RISK_CRITICAL) return "bg-red-100 text-red-800";
-  if (p >= RISK_HIGH) return "bg-orange-100 text-orange-800";
-  return "bg-green-100 text-green-800";
+  if (p == null) return "bg-slate-100 text-slate-500 border-slate-200";
+  if (p >= RISK_CRITICAL) return "bg-red-100 text-red-800 border-red-200";
+  if (p >= RISK_HIGH) return "bg-orange-100 text-orange-800 border-orange-200";
+  return "bg-emerald-100 text-emerald-800 border-emerald-200";
 }
 
-function Kpi({ label, value, hint, tone = "text-slate-800" }: { label: string; value: string; hint?: string; tone?: string }) {
+/* Pastille de statut global affichée dans l'en-tête */
+function riskStatus(p: number | null) {
+  if (p == null) return { label: "Risque non calculé", cls: "bg-slate-100 text-slate-500 border-slate-200", Icon: ShieldAlert };
+  if (p >= RISK_CRITICAL) return { label: "Risque critique", cls: "bg-red-50 text-red-700 border-red-200", Icon: AlertTriangle };
+  if (p >= RISK_HIGH) return { label: "Risque élevé", cls: "bg-orange-50 text-orange-700 border-orange-200", Icon: AlertTriangle };
+  return { label: "Risque faible", cls: "bg-emerald-50 text-emerald-700 border-emerald-200", Icon: ShieldCheck };
+}
+
+type Tone = "blue" | "emerald" | "orange" | "red";
+
+// Classes écrites en entier pour que Tailwind les détecte
+const TONES: Record<Tone, { bar: string; chip: string; icon: string; glow: string; value: string }> = {
+  blue:    { bar: "from-blue-500 to-sky-400",     chip: "bg-blue-50 ring-blue-100",       icon: "text-blue-600",    glow: "bg-blue-400/10",    value: "text-slate-900" },
+  emerald: { bar: "from-emerald-500 to-teal-400", chip: "bg-emerald-50 ring-emerald-100", icon: "text-emerald-600", glow: "bg-emerald-400/10", value: "text-emerald-700" },
+  orange:  { bar: "from-orange-500 to-amber-400", chip: "bg-orange-50 ring-orange-100",   icon: "text-orange-600",  glow: "bg-orange-400/10",  value: "text-orange-600" },
+  red:     { bar: "from-red-500 to-rose-400",     chip: "bg-red-50 ring-red-100",         icon: "text-red-600",     glow: "bg-red-400/10",     value: "text-red-600" },
+};
+
+function KpiCard({
+  label, value, hint, icon: Icon, tone,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  icon: React.ElementType;
+  tone: Tone;
+}) {
+  const t = TONES[tone];
   return (
-    <div className="rounded-lg border bg-white p-4">
-      <p className="text-xs uppercase tracking-wide text-slate-500">{label}</p>
-      <p className={`mt-1 text-2xl font-bold ${tone}`}>{value}</p>
-      {hint && <p className="mt-1 text-xs text-slate-400">{hint}</p>}
+    <div className="group relative overflow-hidden rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg">
+      <div className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${t.bar}`} />
+      <div className={`pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full blur-2xl ${t.glow}`} />
+      <div className="relative flex items-start justify-between">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">{label}</p>
+          <p className={`mt-2 text-3xl font-extrabold tabular-nums tracking-tight ${t.value}`}>{value}</p>
+          {hint && <p className="mt-1.5 text-[11px] font-medium text-slate-400">{hint}</p>}
+        </div>
+        <div className={`rounded-xl p-2.5 ring-1 transition-transform duration-300 group-hover:scale-110 ${t.chip}`}>
+          <Icon className={`h-5 w-5 ${t.icon}`} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* En-tête de carte de tableau */
+function TableHeader({
+  title, subtitle, icon: Icon, chip, iconCls,
+}: {
+  title: string;
+  subtitle?: string;
+  icon: React.ElementType;
+  chip: string;
+  iconCls: string;
+}) {
+  return (
+    <div className="flex items-center gap-3 border-b border-slate-100 px-6 pb-4 pt-7">
+      <div className={`rounded-xl p-2.5 ring-1 ${chip}`}>
+        <Icon className={`h-5 w-5 ${iconCls}`} />
+      </div>
+      <div>
+        <h3 className="text-lg font-bold leading-tight text-slate-800">{title}</h3>
+        {subtitle && <p className="text-sm text-slate-500">{subtitle}</p>}
+      </div>
     </div>
   );
 }
@@ -55,7 +119,7 @@ export default async function SupplierDetailPage({
   const mode = focus === "manquant" || focus === "risque" ? focus : null;
   const all = supplier.receptions;
 
-  // Vue filtrée : arrivée depuis une alerte ou depuis le risque IA du dashboard
+  // Vue filtrée
   let receptions = all;
   if (mode === "manquant") {
     receptions = all
@@ -80,151 +144,254 @@ export default async function SupplierDetailPage({
       ? `Les ${receptions.length} lignes au risque de retour le plus élevé selon le modèle, sur ${all.length} lignes.`
       : null;
 
+  const status = riskStatus(supplier.iaTauxRetour);
+
+  const th = "px-5 py-3.5 text-[11px] uppercase tracking-wider font-semibold text-slate-500 whitespace-nowrap bg-slate-50/90";
+  const td = "px-5 py-3.5 text-sm";
+
+  const tabs = [
+    { key: null, label: "Tout l'historique", href: `/suppliers/${supplier.id}`, Icon: LayoutList },
+    { key: "manquant", label: "Manquants", href: `/suppliers/${supplier.id}?focus=manquant`, Icon: PackageX },
+    { key: "risque", label: "Top risque IA", href: `/suppliers/${supplier.id}?focus=risque`, Icon: ShieldAlert },
+  ];
+
   return (
-    <div className="space-y-6">
-      {/* En-tête avec bouton retour */}
-      <div className="flex items-center gap-4">
-        <Link href="/suppliers" className="p-2 bg-slate-200 rounded-full hover:bg-slate-300 transition">
-          <ArrowLeft size={20} className="text-slate-700" />
-        </Link>
-        <div>
-          <h2 className="text-2xl font-bold text-slate-800">Détails : {supplier.name}</h2>
-          <p className="text-sm text-slate-500">Type : {supplier.type}</p>
+    <div className="mx-auto max-w-7xl space-y-8">
+      {/* En-tête */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-4">
+          <Link
+            href="/suppliers"
+            className="rounded-xl border border-slate-200 bg-white p-2.5 text-slate-600 shadow-sm transition-all hover:bg-slate-50 hover:text-blue-600 hover:shadow-md"
+            aria-label="Retour à la liste des fournisseurs"
+          >
+            <ArrowLeft size={20} />
+          </Link>
+          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-lg font-extrabold text-white shadow-md ring-4 ring-blue-50">
+            {initials(supplier.name)}
+          </span>
+          <div>
+            <h2 className="text-3xl font-extrabold tracking-tight text-slate-900">{supplier.name}</h2>
+            <p className="mt-1 flex items-center gap-2 text-sm font-medium text-slate-500">
+              Type de fournisseur
+              <span className="rounded-md bg-slate-100 px-2 py-0.5 text-slate-700 ring-1 ring-slate-200">
+                {supplier.type}
+              </span>
+            </p>
+          </div>
         </div>
+
+        <span className={`inline-flex w-fit items-center gap-2 rounded-full border px-4 py-2 text-sm font-bold shadow-sm ${status.cls}`}>
+          <status.Icon size={16} />
+          {status.label}
+        </span>
       </div>
 
       {/* Indicateurs clés */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Kpi
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <KpiCard
           label="Score de confiance"
           value={supplier.scoreGlobal != null ? `${supplier.scoreGlobal.toFixed(1)} / 100` : "N/A"}
+          icon={Award}
+          tone={supplier.scoreGlobal && supplier.scoreGlobal >= 80 ? "emerald" : supplier.scoreGlobal && supplier.scoreGlobal >= 60 ? "orange" : "blue"}
         />
-        <Kpi
+        <KpiCard
           label="Risque retour (IA)"
           value={supplier.iaTauxRetour != null ? `${supplier.iaTauxRetour.toFixed(2)} %` : "Indisponible"}
           hint="Moyenne du risque de ses lignes"
-          tone={
-            supplier.iaTauxRetour == null
-              ? "text-slate-400"
-              : supplier.iaTauxRetour >= RISK_CRITICAL
-              ? "text-red-600"
-              : supplier.iaTauxRetour >= RISK_HIGH
-              ? "text-orange-500"
-              : "text-green-600"
-          }
+          icon={ShieldAlert}
+          tone={supplier.iaTauxRetour && supplier.iaTauxRetour >= RISK_CRITICAL ? "red" : supplier.iaTauxRetour && supplier.iaTauxRetour >= RISK_HIGH ? "orange" : "emerald"}
         />
-        <Kpi label="Taux de réception" value={`${fmt(tauxRecep)} %`} hint="Historique" />
-        <Kpi label="Qté manquante" value={qteManquante.toFixed(0)} hint="Historique" tone="text-orange-600" />
+        <KpiCard
+          label="Taux de réception"
+          value={`${fmt(tauxRecep)} %`}
+          hint="Calculé sur l'historique"
+          icon={Package}
+          tone={tauxRecep && tauxRecep < 100 ? "orange" : "emerald"}
+        />
+        <KpiCard
+          label="Qté manquante"
+          value={qteManquante.toFixed(0)}
+          hint="Unités non reçues"
+          icon={PackageX}
+          tone="orange"
+        />
       </div>
 
+      {/* Onglets de filtre (liens vers ?focus=...) */}
+      <nav className="inline-flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-100/70 p-1" aria-label="Filtres">
+        {tabs.map(({ key, label, href, Icon }) => {
+          const active = mode === key;
+          return (
+            <Link
+              key={label}
+              href={href}
+              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-all ${
+                active
+                  ? "bg-white text-blue-700 shadow-sm ring-1 ring-slate-200"
+                  : "text-slate-500 hover:bg-white/60 hover:text-slate-800"
+              }`}
+            >
+              <Icon size={15} />
+              {label}
+            </Link>
+          );
+        })}
+      </nav>
+
+      {/* Bandeau de filtre actif */}
       {bannerText && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
-          <span className="flex items-center gap-2">
-            <Filter size={16} /> {bannerText}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50/80 px-5 py-3 text-sm text-blue-900 shadow-sm">
+          <span className="flex items-center gap-2 font-medium">
+            <Filter size={16} className="text-blue-600" /> {bannerText}
           </span>
-          <Link href={`/suppliers/${supplier.id}`} className="font-medium text-blue-700 hover:underline">
-            Afficher tout l'historique
+          <Link
+            href={`/suppliers/${supplier.id}`}
+            className="rounded-lg bg-blue-100 px-3 py-1 font-bold text-blue-700 transition-colors hover:bg-blue-200 hover:text-blue-900"
+          >
+            Afficher tout l&apos;historique
           </Link>
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-6">
+      <div className="grid grid-cols-1 gap-8">
         {/* Tableau des Réceptions */}
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              {mode ? `Lignes concernées (${receptions.length})` : `Historique des Réceptions (${all.length})`}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left text-slate-500">
-                <thead className="text-xs text-slate-700 uppercase bg-slate-100">
+        <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+          <div className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-blue-500 to-indigo-500" />
+
+          <TableHeader
+            title={mode ? `Lignes concernées (${receptions.length})` : `Historique des Réceptions (${all.length})`}
+            subtitle={mode ? "Vue filtrée selon votre sélection." : "Toutes les réceptions, de la plus récente à la plus ancienne."}
+            icon={History}
+            chip="bg-blue-50 ring-blue-100"
+            iconCls="text-blue-600"
+          />
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left">
+              <thead className="sticky top-0 border-b border-slate-200">
+                <tr>
+                  <th className={th}>Date</th>
+                  <th className={th}>N° Réception</th>
+                  <th className={th}>Ordre</th>
+                  <th className={th}>Code Article</th>
+                  <th className={`${th} text-right`}>Qté Cmd</th>
+                  <th className={`${th} text-right`}>Qté Reçue</th>
+                  <th className={`${th} text-center text-orange-600`}>Manquant</th>
+                  <th className={`${th} text-right`}>Coût</th>
+                  <th className={`${th} text-center text-red-600`} title="Probabilité de retour de cette ligne, prédite par le modèle">Risque IA</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {receptions.length === 0 && (
                   <tr>
-                    <th className="px-4 py-3">Date</th>
-                    <th className="px-4 py-3">N° Réception</th>
-                    <th className="px-4 py-3">Ordre</th>
-                    <th className="px-4 py-3">Code Article</th>
-                    <th className="px-4 py-3">Qté Cmd</th>
-                    <th className="px-4 py-3">Qté Reçue</th>
-                    <th className="px-4 py-3 text-orange-600">Manquant</th>
-                    <th className="px-4 py-3">Coût</th>
-                    <th className="px-4 py-3 text-red-600" title="Probabilité de retour de cette ligne, prédite par le modèle">Risque IA</th>
+                    <td colSpan={9} className="px-4 py-14 text-center text-slate-500">
+                      <div className="flex flex-col items-center gap-3">
+                        <div className="rounded-full bg-slate-50 p-4 ring-1 ring-slate-100">
+                          <ShieldAlert className="h-7 w-7 text-slate-300" />
+                        </div>
+                        <p className="text-sm font-medium">
+                          {mode === "risque" ? "Aucun risque calculé pour ces lignes." : "Aucune ligne à afficher."}
+                        </p>
+                      </div>
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {receptions.length === 0 && (
-                    <tr>
-                      <td colSpan={9} className="px-4 py-8 text-center text-slate-500">
-                        {mode === "risque"
-                          ? "Aucun risque calculé pour ces lignes : lancez un recalcul (POST /api/ml/recompute)."
-                          : "Aucune ligne à afficher."}
+                )}
+                {receptions.map((r) => {
+                  const manquant = Math.max(r.qteCommandee - r.qteRecue, 0);
+                  return (
+                    <tr key={r.id} className="transition-colors hover:bg-blue-50/40">
+                      <td className={`${td} whitespace-nowrap text-slate-500`}>{r.dateCreation.toLocaleDateString("fr-FR")}</td>
+                      <td className={`${td} font-bold text-slate-800`}>{r.receptionNum}</td>
+                      <td className={`${td} text-slate-500`}>{r.ordre}</td>
+                      <td className={td}>
+                        <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-700">
+                          {r.codeArticle}
+                        </span>
+                      </td>
+                      <td className={`${td} text-right tabular-nums text-slate-600`}>{r.qteCommandee}</td>
+                      <td className={`${td} text-right font-bold tabular-nums text-emerald-600`}>{r.qteRecue}</td>
+                      <td className={`${td} text-center`}>
+                        <span className={`font-bold tabular-nums ${manquant > 0 ? "rounded-md bg-orange-50 px-2.5 py-0.5 text-orange-600 ring-1 ring-orange-100" : "text-slate-300"}`}>
+                          {manquant > 0 ? manquant : "—"}
+                        </span>
+                      </td>
+                      <td className={`${td} whitespace-nowrap text-right tabular-nums text-slate-600`}>
+                        {r.cout} <span className="text-[10px] font-semibold text-slate-400">{r.devise ?? "TND"}</span>
+                      </td>
+                      <td className={`${td} text-center`}>
+                        <span className={`inline-flex items-center justify-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold tabular-nums ${riskClass(r.riskIA)}`}>
+                          {r.riskIA != null ? `${r.riskIA.toFixed(2)} %` : "—"}
+                        </span>
                       </td>
                     </tr>
-                  )}
-                  {receptions.map((r) => {
-                    const manquant = Math.max(r.qteCommandee - r.qteRecue, 0);
-                    return (
-                      <tr key={r.id} className="bg-white border-b hover:bg-slate-50">
-                        <td className="px-4 py-3">{r.dateCreation.toLocaleDateString("fr-FR")}</td>
-                        <td className="px-4 py-3 font-medium text-slate-900">{r.receptionNum}</td>
-                        <td className="px-4 py-3">{r.ordre}</td>
-                        <td className="px-4 py-3">{r.codeArticle}</td>
-                        <td className="px-4 py-3">{r.qteCommandee}</td>
-                        <td className="px-4 py-3 font-bold text-green-600">{r.qteRecue}</td>
-                        <td className={`px-4 py-3 font-bold ${manquant > 0 ? "text-orange-600" : "text-slate-300"}`}>
-                          {manquant > 0 ? manquant : "—"}
-                        </td>
-                        <td className="px-4 py-3">
-                          {r.cout} {r.devise ?? "TND"}
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className={`px-2 py-1 rounded text-xs font-bold ${riskClass(r.riskIA)}`}>
-                            {r.riskIA != null ? `${r.riskIA.toFixed(2)} %` : "—"}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </CardContent>
-        </Card>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
 
         {/* Tableau des Retours (vue complète uniquement) */}
         {!mode && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Historique des Retours ({supplier.returns.length})</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm text-left text-slate-500">
-                  <thead className="text-xs text-slate-700 uppercase bg-slate-100">
+          <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+            <div className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-rose-500 to-red-500" />
+
+            <TableHeader
+              title={`Historique des Retours (${supplier.returns.length})`}
+              subtitle="Articles retournés à ce fournisseur."
+              icon={Undo2}
+              chip="bg-red-50 ring-red-100"
+              iconCls="text-red-600"
+            />
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead className="border-b border-slate-200">
+                  <tr>
+                    <th className={th}>Date Retour</th>
+                    <th className={th}>Code Article</th>
+                    <th className={th}>Ordre</th>
+                    <th className={`${th} text-center`}>Qté Retournée</th>
+                    <th className={`${th} text-right`}>Coût Revient</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {supplier.returns.length === 0 && (
                     <tr>
-                      <th className="px-4 py-3">Date Retour</th>
-                      <th className="px-4 py-3">Code Article</th>
-                      <th className="px-4 py-3">Ordre</th>
-                      <th className="px-4 py-3">Qté Retournée</th>
-                      <th className="px-4 py-3">Coût Revient</th>
+                      <td colSpan={5} className="px-4 py-12 text-center text-slate-500">
+                        <div className="flex flex-col items-center gap-3">
+                          <div className="rounded-full bg-emerald-50 p-4 ring-1 ring-emerald-100">
+                            <ShieldCheck className="h-7 w-7 text-emerald-500" />
+                          </div>
+                          <p className="text-sm font-medium">Aucun retour enregistré pour ce fournisseur.</p>
+                        </div>
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {supplier.returns.map((r) => (
-                      <tr key={r.id} className="bg-white border-b hover:bg-slate-50">
-                        <td className="px-4 py-3">{r.dateRetour.toLocaleDateString("fr-FR")}</td>
-                        <td className="px-4 py-3 font-medium text-slate-900">{r.codeArticle}</td>
-                        <td className="px-4 py-3">{r.ordre}</td>
-                        <td className="px-4 py-3 font-bold text-red-600">{r.quantiteRetournee}</td>
-                        <td className="px-4 py-3">{r.coutRevient} TND</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </CardContent>
-          </Card>
+                  )}
+                  {supplier.returns.map((r) => (
+                    <tr key={r.id} className="transition-colors hover:bg-rose-50/40">
+                      <td className={`${td} whitespace-nowrap text-slate-500`}>{r.dateRetour.toLocaleDateString("fr-FR")}</td>
+                      <td className={td}>
+                        <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-700">
+                          {r.codeArticle}
+                        </span>
+                      </td>
+                      <td className={`${td} text-slate-500`}>{r.ordre}</td>
+                      <td className={`${td} text-center`}>
+                        <span className="rounded-md bg-red-50 px-2.5 py-0.5 font-bold tabular-nums text-red-600 ring-1 ring-red-100">
+                          {r.quantiteRetournee}
+                        </span>
+                      </td>
+                      <td className={`${td} whitespace-nowrap text-right tabular-nums text-slate-600`}>
+                        {r.coutRevient} <span className="text-[10px] font-semibold text-slate-400">TND</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
         )}
       </div>
     </div>

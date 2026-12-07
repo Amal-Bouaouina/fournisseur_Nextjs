@@ -1,18 +1,25 @@
 "use client";
-import { useState, Suspense } from "react";
+import { useState, useEffect, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { KeyRound, Lock } from "lucide-react";
+import AuthShell, { AuthField, AuthAlert, AuthSubmit, AuthResult, AuthLoading, PasswordStrength } from "@/components/AuthShell";
 
 function ResetForm() {
   const searchParams = useSearchParams();
   const token = searchParams.get("token");
   const router = useRouter();
-  
+
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [done, setDone] = useState(false);
+
+  // Après modification : redirection automatique vers la connexion
+  useEffect(() => {
+    if (!done) return;
+    const t = setTimeout(() => router.push("/login"), 3000);
+    return () => clearTimeout(t);
+  }, [done, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -26,8 +33,7 @@ function ResetForm() {
     });
 
     if (res.ok) {
-      alert("Mot de passe modifié avec succès ! Vous pouvez maintenant vous connecter.");
-      router.push("/login");
+      setDone(true);
     } else {
       const data = await res.json();
       setError(data.error || "Erreur lors de la réinitialisation.");
@@ -35,41 +41,68 @@ function ResetForm() {
     setIsLoading(false);
   };
 
-  if (!token) return <div className="p-8 text-center text-red-500">Lien invalide ou manquant.</div>;
+  if (!token) {
+    return (
+      <AuthShell icon={KeyRound} title="Nouveau mot de passe">
+        <AuthResult
+          tone="error"
+          title="Lien invalide ou manquant"
+          text="Ce lien de réinitialisation est incomplet ou a expiré. Refaites une demande depuis la page « Mot de passe oublié »."
+          href="/forgot-password"
+          actionLabel="Refaire une demande"
+        />
+      </AuthShell>
+    );
+  }
+
+  if (done) {
+    return (
+      <AuthShell icon={KeyRound} title="Nouveau mot de passe">
+        <AuthResult
+          tone="success"
+          title="Mot de passe modifié !"
+          text="Vous pouvez maintenant vous connecter avec votre nouveau mot de passe. Redirection en cours..."
+          href="/login"
+          actionLabel="Se connecter"
+        />
+      </AuthShell>
+    );
+  }
 
   return (
-    <div className="flex h-screen w-full items-center justify-center bg-slate-100">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle className="text-2xl font-bold text-center text-blue-600">Nouveau mot de passe</CardTitle>
-        </CardHeader>
-        <form onSubmit={handleSubmit}>
-          <CardContent className="space-y-4">
-            {error && <div className="p-3 text-sm text-red-500 bg-red-50 rounded-md text-center">{error}</div>}
-            <Input 
-              type="password" 
-              placeholder="Tapez votre nouveau mot de passe" 
-              value={password} 
-              onChange={(e) => setPassword(e.target.value)} 
-              required 
-              minLength={6} 
-            />
-          </CardContent>
-          <CardFooter>
-            <Button type="submit" className="w-full" disabled={isLoading}>
-              {isLoading ? "Enregistrement..." : "Enregistrer le mot de passe"}
-            </Button>
-          </CardFooter>
-        </form>
-      </Card>
-    </div>
+    <AuthShell
+      icon={KeyRound}
+      title="Nouveau mot de passe"
+      subtitle="Choisissez un mot de passe d'au moins 6 caractères."
+    >
+      <form onSubmit={handleSubmit} className="space-y-5">
+        {error && <AuthAlert type="error">{error}</AuthAlert>}
+
+        <AuthField
+          id="password"
+          label="Nouveau mot de passe"
+          type="password"
+          icon={Lock}
+          placeholder="Tapez votre nouveau mot de passe"
+          autoComplete="new-password"
+          minLength={6}
+          value={password}
+          onChange={setPassword}
+          hint={<PasswordStrength value={password} />}
+        />
+
+        <AuthSubmit loading={isLoading} loadingText="Enregistrement...">
+          Enregistrer le mot de passe
+        </AuthSubmit>
+      </form>
+    </AuthShell>
   );
 }
 
 // On utilise Suspense car useSearchParams en a besoin dans Next.js 15+
 export default function ResetPasswordPage() {
   return (
-    <Suspense fallback={<div className="p-8 text-center">Chargement...</div>}>
+    <Suspense fallback={<AuthLoading />}>
       <ResetForm />
     </Suspense>
   );

@@ -1,15 +1,25 @@
 "use client";
-import { useState, Suspense } from "react";
+import { useState, useEffect, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
+import { ShieldCheck, Lock } from "lucide-react";
+import AuthShell, { AuthField, AuthAlert, AuthSubmit, AuthResult, AuthLoading, PasswordStrength } from "@/components/AuthShell";
 
 function ActivateForm() {
   const searchParams = useSearchParams();
   const token = searchParams.get("token");
   const router = useRouter();
-  
+
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [done, setDone] = useState(false);
+
+  // Après activation : redirection automatique vers la connexion
+  useEffect(() => {
+    if (!done) return;
+    const t = setTimeout(() => router.push("/login"), 3000);
+    return () => clearTimeout(t);
+  }, [done, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -23,8 +33,7 @@ function ActivateForm() {
     });
 
     if (res.ok) {
-      alert("Compte activé avec succès ! Vous pouvez maintenant vous connecter.");
-      router.push("/login");
+      setDone(true);
     } else {
       const data = await res.json();
       setError(data.error || "Erreur d'activation");
@@ -32,33 +41,67 @@ function ActivateForm() {
     setIsLoading(false);
   };
 
-  if (!token) return <div className="p-8 text-center text-red-500">Lien d'activation invalide.</div>;
+  if (!token) {
+    return (
+      <AuthShell icon={ShieldCheck} title="Activation du compte">
+        <AuthResult
+          tone="error"
+          title="Lien d'activation invalide"
+          text="Ce lien est incomplet ou a expiré. Demandez à un administrateur de vous renvoyer une invitation."
+          href="/login"
+          actionLabel="Aller à la connexion"
+        />
+      </AuthShell>
+    );
+  }
+
+  if (done) {
+    return (
+      <AuthShell icon={ShieldCheck} title="Activation du compte">
+        <AuthResult
+          tone="success"
+          title="Compte activé avec succès !"
+          text="Vous pouvez maintenant vous connecter. Redirection en cours..."
+          href="/login"
+          actionLabel="Se connecter"
+        />
+      </AuthShell>
+    );
+  }
 
   return (
-    <div className="flex h-screen items-center justify-center bg-slate-100">
-      <form onSubmit={handleSubmit} className="bg-white p-8 rounded-lg shadow-md w-full max-w-md">
-        <h2 className="text-2xl font-bold mb-6 text-center text-slate-800">Créez votre mot de passe</h2>
-        {error && <p className="text-red-500 text-sm mb-4">{error}</p>}
-        <input
+    <AuthShell
+      icon={ShieldCheck}
+      title="Créez votre mot de passe"
+      subtitle="Dernière étape pour activer votre compte SmartSupplier."
+    >
+      <form onSubmit={handleSubmit} className="space-y-5">
+        {error && <AuthAlert type="error">{error}</AuthAlert>}
+
+        <AuthField
+          id="password"
+          label="Nouveau mot de passe"
           type="password"
-          placeholder="Nouveau mot de passe"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          className="w-full border p-2 rounded mb-4"
-          required
+          icon={Lock}
+          placeholder="Min. 6 caractères"
+          autoComplete="new-password"
           minLength={6}
+          value={password}
+          onChange={setPassword}
+          hint={<PasswordStrength value={password} />}
         />
-        <button type="submit" disabled={isLoading} className="w-full bg-blue-600 text-white p-2 rounded hover:bg-blue-700">
-          {isLoading ? "Activation..." : "Activer mon compte"}
-        </button>
+
+        <AuthSubmit loading={isLoading} loadingText="Activation...">
+          Activer mon compte
+        </AuthSubmit>
       </form>
-    </div>
+    </AuthShell>
   );
 }
 
 export default function ActivatePage() {
   return (
-    <Suspense fallback={<div>Chargement...</div>}>
+    <Suspense fallback={<AuthLoading />}>
       <ActivateForm />
     </Suspense>
   );
