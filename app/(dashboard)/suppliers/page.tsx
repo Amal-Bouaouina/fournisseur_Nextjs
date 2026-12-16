@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import ImportButton from "@/components/ui/ImportButton";
@@ -39,7 +40,8 @@ function rankClass(i: number) {
   return "bg-slate-50 text-slate-400 ring-slate-100";
 }
 
-export default async function SuppliersPage() {
+// ✅ Composant séparé pour la requête Prisma
+async function SuppliersData() {
   const suppliers = await prisma.supplier.findMany({
     orderBy: { scoreGlobal: { sort: "desc", nulls: "last" } },
     include: {
@@ -66,14 +68,12 @@ export default async function SuppliersPage() {
     };
   });
 
-  /* Résumé affiché au-dessus du tableau */
   const scored = rows.filter((r) => r.s.scoreGlobal != null);
   const avgScore = scored.length > 0
     ? scored.reduce((t, r) => t + (r.s.scoreGlobal as number), 0) / scored.length
     : null;
   const nbRisque = rows.filter((r) => r.s.iaTauxRetour != null && r.s.iaTauxRetour >= RISK_HIGH).length;
 
-  // ✅ Taille réduite (px-4 py-3 au lieu de px-6 py-4)
   const th = "px-4 py-3 font-semibold whitespace-nowrap";
   const td = "px-4 py-3";
 
@@ -116,8 +116,8 @@ export default async function SuppliersPage() {
         ))}
       </div>
 
-      {/* Conteneur du tableau */}
-      <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl transition-shadow duration-300 hover:shadow-2xl">
+      {/* Tableau */}
+      <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
         <div className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-blue-500 via-indigo-500 to-purple-500" />
 
         <div className="flex flex-col gap-3 border-b border-slate-100 px-5 pb-4 pt-5 sm:flex-row sm:items-center sm:justify-between">
@@ -125,17 +125,10 @@ export default async function SuppliersPage() {
             <h3 className="text-base font-bold text-slate-800">Performance et Recommandations</h3>
             <p className="text-xs text-slate-500">Classement par score de confiance décroissant.</p>
           </div>
-          {/* Légende des seuils de risque */}
           <div className="flex flex-wrap items-center gap-2 text-[10px] font-semibold">
-            <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-emerald-700">
-              Faible &lt; {RISK_HIGH} %
-            </span>
-            <span className="rounded-full border border-orange-200 bg-orange-50 px-2 py-0.5 text-orange-700">
-              Élevé {RISK_HIGH}–{RISK_CRITICAL} %
-            </span>
-            <span className="rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-red-700">
-              Critique ≥ {RISK_CRITICAL} %
-            </span>
+            <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-emerald-700">Faible &lt; {RISK_HIGH} %</span>
+            <span className="rounded-full border border-orange-200 bg-orange-50 px-2 py-0.5 text-orange-700">Élevé {RISK_HIGH}–{RISK_CRITICAL} %</span>
+            <span className="rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-red-700">Critique ≥ {RISK_CRITICAL} %</span>
           </div>
         </div>
 
@@ -171,14 +164,11 @@ export default async function SuppliersPage() {
 
               {rows.map(({ s, nbLignes, tauxLignes, tauxRecep, qteManquante, tauxQteRetour }, i) => (
                 <tr key={s.id} className="group transition-colors duration-200 hover:bg-blue-50/40">
-                  {/* Rang */}
                   <td className={`${td} text-center`}>
                     <span className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold ring-1 ${rankClass(i)}`}>
                       {i + 1}
                     </span>
                   </td>
-
-                  {/* Fournisseur */}
                   <td className={td}>
                     <Link href={`/suppliers/${s.id}`} className="flex items-center gap-2.5">
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 text-[10px] font-bold text-white shadow-sm">
@@ -190,8 +180,6 @@ export default async function SuppliersPage() {
                       </span>
                     </Link>
                   </td>
-
-                  {/* Score (Barre supprimée) */}
                   <td className={td}>
                     <div className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-bold shadow-sm ${scoreClass(s.scoreGlobal)}`}>
                       <Award size={13} className={s.scoreGlobal && s.scoreGlobal >= 80 ? "text-emerald-500" : ""} />
@@ -199,27 +187,13 @@ export default async function SuppliersPage() {
                       <span className="text-[9px] font-medium opacity-60">/100</span>
                     </div>
                   </td>
-
-                  {/* Réceptions */}
-                  <td className={`${td} text-center font-semibold tabular-nums text-slate-600`}>
-                    {nbLignes}
-                  </td>
-
-                  {/* Taux réception (Barre supprimée) */}
+                  <td className={`${td} text-center font-semibold tabular-nums text-slate-600`}>{nbLignes}</td>
                   <td className={td}>
-                    <span className={`font-bold tabular-nums ${tauxRecep && tauxRecep < 100 ? "text-orange-500" : "text-slate-700"}`}>
-                      {fmt(tauxRecep)} %
-                    </span>
+                    <span className={`font-bold tabular-nums ${tauxRecep && tauxRecep < 100 ? "text-orange-500" : "text-slate-700"}`}>{fmt(tauxRecep)} %</span>
                   </td>
-
-                  {/* Qté manquante */}
                   <td className={`${td} text-center`}>
-                    <span className={`font-bold tabular-nums ${qteManquante > 0 ? "text-orange-600" : "text-slate-300"}`}>
-                      {qteManquante.toFixed(0)}
-                    </span>
+                    <span className={`font-bold tabular-nums ${qteManquante > 0 ? "text-orange-600" : "text-slate-300"}`}>{qteManquante.toFixed(0)}</span>
                   </td>
-
-                  {/* Risque IA */}
                   <td className={`${td} text-center`}>
                     <Link
                       href={`/suppliers/${s.id}?focus=risque`}
@@ -230,23 +204,14 @@ export default async function SuppliersPage() {
                       {s.iaTauxRetour != null ? `${s.iaTauxRetour.toFixed(2)} %` : "—"}
                     </Link>
                   </td>
-
-                  {/* Lignes retournées */}
-                  <td className={`${td} text-center font-medium tabular-nums text-slate-600`}>
-                    {fmt(tauxLignes)} %
-                  </td>
-
-                  {/* Retour en qté */}
-                  <td className={`${td} text-center font-medium tabular-nums text-slate-600`}>
-                    {fmt(tauxQteRetour)} %
-                  </td>
+                  <td className={`${td} text-center font-medium tabular-nums text-slate-600`}>{fmt(tauxLignes)} %</td>
+                  <td className={`${td} text-center font-medium tabular-nums text-slate-600`}>{fmt(tauxQteRetour)} %</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
 
-        {/* Pied de tableau */}
         {rows.length > 0 && (
           <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/60 px-5 py-2.5 text-[11px] font-medium text-slate-500">
             <span>{rows.length} fournisseur{rows.length > 1 ? "s" : ""}</span>
@@ -255,5 +220,14 @@ export default async function SuppliersPage() {
         )}
       </div>
     </div>
+  );
+}
+
+// ✅ La page utilise Suspense
+export default function SuppliersPage() {
+  return (
+    <Suspense fallback={<div className="p-10 text-center text-slate-500">Chargement du tableau de bord...</div>}>
+      <SuppliersData />
+    </Suspense>
   );
 }

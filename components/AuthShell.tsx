@@ -62,8 +62,7 @@ export default function AuthShell({
           </ul>
         </div>
 
-        <p className="relative text-xs font-medium text-slate-500">© {new Date().getFullYear()} SmartSupplier. Tous droits réservés.</p>
-      </aside>
+<p className="relative text-xs font-medium text-slate-500">© 2026 SmartSupplier. Tous droits réservés.</p>      </aside>
 
       {/* Zone formulaire */}
       <main className="flex items-center justify-center bg-slate-50 px-4 py-12 sm:px-8">

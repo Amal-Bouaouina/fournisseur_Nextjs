@@ -513,35 +513,57 @@ export default function CompareView({
                 </div>
               </Panel>
 
+                          {/* Analyse Multi-Objectif (NSGA-II) - Version simplifiée */}
               {paretoData.length > 0 && (
                 <Panel
-                  title="Analyse Multi-Objectif (NSGA-II)"
-                  subtitle="Fournisseurs « non-dominés » (Front de Pareto). Taille de la bulle = taux de manquant."
+                  title="Analyse des compromis (Prix vs Risque)"
+                  subtitle="Ce graphique montre les fournisseurs qui offrent le meilleur équilibre. La taille de la bulle indique le volume de marchandises manquantes."
                   icon={Target}
                   chip="bg-indigo-50 ring-indigo-100 text-indigo-600"
                   bar="from-indigo-500 to-purple-500"
                 >
                   <div className="mb-3 flex flex-wrap items-center gap-2 text-[11px] font-semibold">
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-indigo-700">
-                      <span className="h-2 w-2 rounded-full bg-indigo-600" /> Risque ≤ 5 %
+                      <span className="h-2 w-2 rounded-full bg-indigo-600" /> Risque faible (≤ 5%)
                     </span>
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-2.5 py-1 text-red-700">
-                      <span className="h-2 w-2 rounded-full bg-red-500" /> Risque &gt; 5 %
+                      <span className="h-2 w-2 rounded-full bg-red-500" /> Risque élevé (&gt; 5%)
                     </span>
                   </div>
+                  
                   <div className="h-[360px] w-full">
                     <ResponsiveContainer width="100%" height="100%">
-                      <ScatterChart margin={{ top: 16, right: 24, bottom: 16, left: 0 }}>
+                      <ScatterChart margin={{ top: 20, right: 30, bottom: 20, left: 10 }}>
                         <CartesianGrid strokeDasharray="4 4" stroke={GRID_STROKE} />
                         <XAxis type="number" dataKey="prix_median" name="Prix" unit=" TND" domain={['auto', 'auto']} tick={AXIS_TICK} axisLine={false} tickLine={false} />
                         <YAxis type="number" dataKey="taux_retour" name="Risque IA" unit=" %" domain={['auto', 'auto']} tick={AXIS_TICK} axisLine={false} tickLine={false} />
                         <ZAxis type="number" dataKey="taux_manquant" range={[100, 500]} name="Taux manquant" />
+                        
+                        {/* ✅ AJOUT DU TOOLTIP POUR VOIR LE NOM */}
                         <Tooltip content={<ParetoTooltip />} cursor={{ strokeDasharray: '4 4', stroke: "#a5b4fc" }} />
-                        <Scatter name="Fournisseurs Pareto" data={paretoData} fill="#4f46e5" fillOpacity={0.8}>
-                          {paretoData.map((entry, index) => (
-                            <Cell key={`cell-${index}`} fill={entry.taux_retour > 5 ? "#ef4444" : "#4f46e5"} />
-                          ))}
-                        </Scatter>
+                        
+                        {/* ✅ AJOUT DES ÉTIQUETTES (NOMS) SUR LES POINTS */}
+                       <Scatter 
+  name="Fournisseurs" 
+  data={paretoData} 
+  fill="#4f46e5" 
+  fillOpacity={0.8}
+  label={(props: any) => {
+    const { x, y, payload } = props;
+    // ✅ On cherche le nom dans payload (l'objet complet du fournisseur)
+    const nom = payload?.fournisseur || payload?.Fournisseur || payload?.name || "—";
+    return (
+      <text x={x} y={y - 10} textAnchor="middle" fill="#475569" fontSize={11} fontWeight="bold">
+        {nom}
+      </text>
+    );
+  }}
+>
+  {paretoData.map((entry, index) => (
+    <Cell key={`cell-${index}`} fill={entry.taux_retour > 5 ? "#ef4444" : "#4f46e5"} />
+  ))}
+</Scatter>
+    
                       </ScatterChart>
                     </ResponsiveContainer>
                   </div>

@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import {
@@ -5,7 +6,6 @@ import {
   AlertTriangle, History, Undo2, LayoutList,
 } from "lucide-react";
 import { notFound } from "next/navigation";
-import { connection } from "next/server";
 
 // Seuils d'affichage : à garder alignés avec l'API (main.py) et le dashboard
 const RISK_HIGH = 5;
@@ -93,14 +93,16 @@ function TableHeader({
   );
 }
 
-export default async function SupplierDetailPage({
+/* ------------------------------------------------------------------ */
+/* Contenu : lit params, searchParams et Prisma (dans le Suspense)     */
+/* ------------------------------------------------------------------ */
+async function SupplierDetailContent({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>;
   searchParams: Promise<{ focus?: string }>;
 }) {
-  await connection(); // Force le rendu dynamique
   const { id } = await params;
   const { focus } = await searchParams;
 
@@ -395,5 +397,37 @@ export default async function SupplierDetailPage({
         )}
       </div>
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Page : synchrone, ne lit rien, enveloppe le contenu dans Suspense   */
+/* ------------------------------------------------------------------ */
+export default function SupplierDetailPage(
+  props: Parameters<typeof SupplierDetailContent>[0]
+) {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-7xl animate-pulse space-y-8">
+          <div className="flex items-center gap-4">
+            <div className="h-11 w-11 rounded-xl bg-slate-200" />
+            <div className="h-14 w-14 rounded-2xl bg-slate-200" />
+            <div className="space-y-2">
+              <div className="h-8 w-64 rounded-lg bg-slate-200" />
+              <div className="h-4 w-40 rounded bg-slate-100" />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="h-28 rounded-2xl border border-slate-200 bg-white" />
+            ))}
+          </div>
+          <div className="h-96 rounded-2xl border border-slate-200 bg-white" />
+        </div>
+      }
+    >
+      <SupplierDetailContent {...props} />
+    </Suspense>
   );
 }

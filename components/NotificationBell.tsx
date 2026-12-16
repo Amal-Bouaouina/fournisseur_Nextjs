@@ -1,109 +1,115 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Bell, AlertTriangle, CheckCircle } from "lucide-react";
+import { Bell, ArrowRight, AlertCircle, AlertTriangle } from "lucide-react";
+import { useAlerts } from "@/components/AlertsProvider";
+
+const DOT: Record<string, string> = {
+  CRITIQUE: "bg-red-500",
+  HAUTE: "bg-orange-500",
+  MOYENNE: "bg-yellow-400",
+};
+
+const timeAgo = (iso: string) => {
+  const diff = Math.max(0, Date.now() - new Date(iso).getTime());
+  const m = Math.floor(diff / 60000);
+  if (m < 1) return "À l'instant";
+  if (m < 60) return `Il y a ${m} min`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `Il y a ${h} h`;
+  return `Il y a ${Math.floor(h / 24)} j`;
+};
 
 export default function NotificationBell() {
-  const [isOpen, setIsOpen] = useState(false);
-  const [alerts, setAlerts] = useState<any[]>([]);
-  const [unread, setUnread] = useState(0);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-
-  const fetchData = async () => {
-    try {
-      const [countRes, latestRes] = await Promise.all([
-        fetch("/api/alerts/unread-count", { cache: "no-store" }),
-        fetch("/api/alerts/latest", { cache: "no-store" })
-      ]);
-      if (countRes.ok) {
-        const data = await countRes.json();
-        setUnread(data.unread);
-      }
-      if (latestRes.ok) {
-        setAlerts(await latestRes.json());
-      }
-    } catch {}
-  };
+  const { unread, urgent, latest, hasNew, clearNew } = useAlerts();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    fetchData();
-    const interval = setInterval(fetchData, 30000);
-    window.addEventListener("alerts:changed", fetchData);
-    window.addEventListener("focus", fetchData);
-    return () => {
-      clearInterval(interval);
-      window.removeEventListener("alerts:changed", fetchData);
-      window.removeEventListener("focus", fetchData);
+    const onClick = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
+    document.addEventListener("mousedown", onClick);
+    return () => document.removeEventListener("mousedown", onClick);
   }, []);
 
-  // Fermer le menu si on clique à côté
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+  const badgeColor = urgent > 0 ? "bg-red-500" : "bg-blue-500";
 
   return (
-    <div className="relative" ref={dropdownRef}>
-      {/* Bouton Cloche */}
+    <div ref={ref} className="relative">
       <button
-        onClick={() => setIsOpen(!isOpen)}
-        className="relative rounded-full p-2 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+        onClick={() => {
+          setOpen((o) => !o);
+          clearNew();
+        }}
+        aria-label="Notifications"
+        className="relative rounded-xl p-2.5 text-slate-600 ring-1 ring-slate-200 transition-colors hover:bg-slate-50"
       >
-        <Bell size={22} />
+        <Bell size={20} className={hasNew ? "animate-bounce" : ""} />
         {unread > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[11px] font-bold text-white bg-red-600">
+          <span
+            className={`absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-bold text-white ring-2 ring-white ${badgeColor}`}
+          >
             {unread > 99 ? "99+" : unread}
           </span>
         )}
+        {urgent > 0 && (
+          <span className="absolute -right-1.5 -top-1.5 h-5 min-w-5 animate-ping rounded-full bg-red-400/60" />
+        )}
       </button>
 
-      {/* Menu déroulant */}
-      {isOpen && (
-        <div className="absolute right-0 mt-2 w-80 bg-white rounded-md shadow-lg border border-slate-200 z-50 overflow-hidden">
-          <div className="p-3 bg-slate-50 border-b flex justify-between items-center">
-            <h3 className="font-bold text-slate-800">Notifications</h3>
-            <span className="text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded-full font-bold">{unread} non lues</span>
+      {open && (
+        <div className="absolute right-0 z-50 mt-3 w-96 max-w-[92vw] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+            <p className="text-sm font-bold text-slate-900">Notifications</p>
+            <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-bold text-blue-700">
+              {unread} non lue(s)
+            </span>
           </div>
-          
-          <div className="max-h-[300px] overflow-y-auto">
-            {alerts.length === 0 ? (
-              <div className="p-4 text-center text-slate-500 text-sm flex flex-col items-center">
-                <CheckCircle className="text-green-500 mb-2" size={24} />
-                Aucune alerte pour le moment.
-              </div>
-            ) : (
-              alerts.map((alert) => (
-                <Link
-                  key={alert.id}
-                  href={`/suppliers/${alert.supplierId}?focus=${alert.type === "QUANTITE" ? "manquant" : "risque"}`}
-                  onClick={() => setIsOpen(false)}
-                  className="block p-3 border-b hover:bg-slate-50 transition-colors"
-                >
-                  <div className="flex items-start gap-2">
-                    <AlertTriangle className={`mt-0.5 shrink-0 ${alert.severity === "CRITIQUE" ? "text-red-500" : "text-orange-500"}`} size={16} />
-                    <div>
-                      <p className="text-sm font-semibold text-slate-800">{alert.supplier?.name}</p>
-                      <p className="text-xs text-slate-600 line-clamp-2 mt-0.5">{alert.message}</p>
-                    </div>
-                  </div>
-                </Link>
-              ))
+
+          <div className="max-h-96 divide-y divide-slate-100 overflow-y-auto">
+            {latest.length === 0 && (
+              <p className="px-4 py-8 text-center text-sm text-slate-400">Aucune alerte</p>
             )}
+            {latest.map((a) => (
+              <Link
+                key={a.id}
+                href="/alerts"
+                onClick={() => setOpen(false)}
+                className={`flex gap-3 px-4 py-3 transition-colors hover:bg-slate-50 ${
+                  a.isRead ? "opacity-60" : ""
+                }`}
+              >
+                <span
+                  className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${
+                    a.isRead ? "bg-slate-300" : DOT[a.severity] ?? "bg-yellow-400"
+                  }`}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    {a.type === "RISQUE" ? (
+                      <AlertTriangle size={13} className="text-slate-400" />
+                    ) : (
+                      <AlertCircle size={13} className="text-slate-400" />
+                    )}
+                    <p className="truncate text-sm font-bold text-slate-800">
+                      {a.supplier?.name ?? "Fournisseur inconnu"}
+                    </p>
+                  </div>
+                  <p className="mt-0.5 line-clamp-2 text-xs text-slate-500">{a.message}</p>
+                  <p className="mt-1 text-[11px] font-semibold text-slate-400">{timeAgo(a.createdAt)}</p>
+                </div>
+              </Link>
+            ))}
           </div>
 
           <Link
             href="/alerts"
-            onClick={() => setIsOpen(false)}
-            className="block p-3 text-center text-sm text-blue-600 font-medium bg-slate-50 hover:bg-slate-100 border-t"
+            onClick={() => setOpen(false)}
+            className="flex items-center justify-center gap-1.5 border-t border-slate-100 bg-slate-50 px-4 py-3 text-xs font-bold text-blue-700 hover:bg-blue-50"
           >
-            Voir tout le centre de notifications
+            Voir toutes les alertes <ArrowRight size={14} />
           </Link>
         </div>
       )}
