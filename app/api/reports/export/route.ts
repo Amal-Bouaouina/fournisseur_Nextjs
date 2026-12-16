@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { connection } from "next/server"; // ✅ Import ajouté
 import { prisma } from "@/lib/prisma";
 import {
   renderDocx,
@@ -19,6 +20,8 @@ function safeFileName(title: string) {
 }
 
 export async function GET(req: Request) {
+  await connection(); // ✅ Force le rendu dynamique (empêche la pré-génération)
+
   try {
     const { searchParams } = new URL(req.url);
     const type = searchParams.get("type") || "general";
@@ -66,7 +69,6 @@ export async function GET(req: Request) {
         return NextResponse.json({ error: "Fournisseur introuvable." }, { status: 404 });
       }
 
-      // ✅ CORRECTION ICI : On nettoie TOUTES les données pour coller au type "SupplierData"
       const formattedSupplier = {
         name: s.name,
         type: s.type,
@@ -80,7 +82,7 @@ export async function GET(req: Request) {
           codeArticle: r.codeArticle,
           qteCommandee: r.qteCommandee,
           qteRecue: r.qteRecue,
-          cout: r.cout ?? 0,          // Remplace null par 0
+          cout: r.cout ?? 0,
           devise: r.devise ?? null,
           riskIA: r.riskIA ?? null,
         })),
@@ -89,7 +91,7 @@ export async function GET(req: Request) {
           codeArticle: r.codeArticle,
           ordre: r.ordre ?? null,
           quantiteRetournee: r.quantiteRetournee,
-          coutRevient: r.coutRevient ?? 0, // Remplace null par 0
+          coutRevient: r.coutRevient ?? 0,
         })),
         alerts: s.alerts.map(a => ({
           severity: a.severity,
