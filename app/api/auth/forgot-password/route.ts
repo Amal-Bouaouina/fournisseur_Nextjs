@@ -30,7 +30,9 @@ export async function POST(req: Request) {
       auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
     });
 
-    const resetLink = `http://localhost:3000/reset-password?token=${resetToken}`;
+    // ✅ Utiliser NEXTAUTH_URL (défini dans .env et sur Vercel)
+    const baseUrl = process.env.NEXTAUTH_URL || "http://localhost:3000";
+    const resetLink = `${baseUrl}/reset-password?token=${resetToken}`;
 
     const htmlContent = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e0e0e0; border-radius: 10px; overflow: hidden;">
