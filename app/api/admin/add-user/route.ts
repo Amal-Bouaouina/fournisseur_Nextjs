@@ -35,16 +35,16 @@ export async function POST(req: Request) {
       },
     });
 
-    const activationLink = `http://localhost:3000/activate?token=${activationToken}`;
+    // ✅ Utiliser NEXTAUTH_URL au lieu de localhost en dur
+    const baseUrl = process.env.NEXTAUTH_URL || "http://localhost:3000";
+    const activationLink = `${baseUrl}/activate?token=${activationToken}`;
 
-     const htmlContent = `
+    const htmlContent = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e0e0e0; border-radius: 10px; overflow: hidden;">
-        <!-- Header Bleu (comme l'app) -->
         <div style="background-color: #2563eb; padding: 20px; text-align: center;">
           <h1 style="color: white; margin: 0; font-size: 24px;">SmartSupplier</h1>
         </div>
         
-        <!-- Body -->
         <div style="padding: 30px; text-align: center; background-color: white;">
           <h2 style="color: #1e293b; margin-bottom: 20px;">Bienvenue sur SmartSupplier</h2>
           <p style="color: #64748b; font-size: 16px; margin-bottom: 30px;">
@@ -57,7 +57,6 @@ export async function POST(req: Request) {
           </a>
         </div>
         
-        <!-- Footer Bleu clair -->
         <div style="background-color: #eff6ff; padding: 20px; text-align: center; color: #1e3a8a; font-size: 12px;">
           <p style="margin: 0;">+216 XX XXX XXX</p>
           <p style="margin: 5px 0;">support@smartsupplier.com</p>
@@ -65,7 +64,7 @@ export async function POST(req: Request) {
         </div>
       </div>
     `;
-    // Ligne unique pour l'envoi (plus de doublon)
+
     await transporter.sendMail({
       from: `"SmartSupplier Admin" <${process.env.EMAIL_USER}>`,
       to: email,
